@@ -9,7 +9,6 @@ import { useTranslation } from "react-i18next";
 import { useUpdate } from "react-use";
 
 import { useValueScopePriority } from "@/components/Property/ScopePriority/useScopePriority";
-
 import { PropertyPool, PropertyValueScope } from "@/sdk/constants";
 import { useBakabaseContext } from "@/components/ContextProvider/BakabaseContextProvider";
 import ScopePriorityModal from "@/components/Property/ScopePriority";
@@ -98,6 +97,28 @@ const Properties = (props: Props) => {
   const [builtinPropertyMap, setBuiltinPropertyMap] = useState<Record<number, IProperty>>({});
   const [customPropertyMap, setCustomPropertyMap] = useState<Record<number, IProperty>>({});
 
+  const loadCustomProperties = () => {
+    if (restrictedPropertyPool != undefined && restrictedPropertyPool != PropertyPool.Custom)
+      return;
+    const ids = Object.keys(resource.properties?.[PropertyPool.Custom] || {}).map((x) =>
+      parseInt(x, 10),
+    );
+
+    if (ids.length === 0) return;
+    BApi.customProperty.getCustomPropertyByKeys({ ids }).then((r) => {
+      const ps = r.data || [];
+
+      setCustomPropertyMap(
+        ps.reduce<Record<number, IProperty>>((s, t) => {
+          // @ts-ignore
+          s[t.id!] = t;
+
+          return s;
+        }, {}),
+      );
+    });
+  };
+
   useEffect(() => {
     // @ts-ignore
     BApi.property.getPropertiesByPool(PropertyPool.Reserved | PropertyPool.Internal).then((r) => {
@@ -113,25 +134,7 @@ const Properties = (props: Props) => {
       );
     });
 
-    if (restrictedPropertyPool == undefined || restrictedPropertyPool == PropertyPool.Custom) {
-      const customPropertyMap = resource.properties?.[PropertyPool.Custom] || {};
-      const customPropertyIds = Object.keys(customPropertyMap).map((x) => parseInt(x, 10));
-
-      if (customPropertyIds.length > 0) {
-        BApi.customProperty.getCustomPropertyByKeys({ ids: customPropertyIds }).then((r) => {
-          const ps = r.data || [];
-
-          setCustomPropertyMap(
-            ps.reduce<Record<number, IProperty>>((s, t) => {
-              // @ts-ignore
-              s[t.id!] = t;
-
-              return s;
-            }, {}),
-          );
-        });
-      }
-    }
+    loadCustomProperties();
   }, []);
 
   const uiOptionsStore = useUiOptionsStore();
@@ -160,8 +163,15 @@ const Properties = (props: Props) => {
       propertyId,
     });
     reload();
+    await rememberQuickSetValue(propertyId, isCustomProperty, value);
+  };
 
-    // Auto-add to quick-set context menu config if enabled
+  // Auto-add to quick-set context menu config if enabled
+  const rememberQuickSetValue = async (
+    propertyId: number,
+    isCustomProperty: boolean,
+    value?: string,
+  ) => {
     const resourceUiOptions = uiOptionsStore.data?.resource;
 
     if (!isRemoteOwner && resourceUiOptions?.autoAddRecentPropertyValues && value) {
@@ -284,6 +294,8 @@ const Properties = (props: Props) => {
         propertyPool={propertyPool}
         resourceId={resource.id}
         scopePreference={preference}
+        valueScopePriority={effectivePriority}
+        values={propertyValues.values}
         onConfigurePriority={() =>
           createPortal(ScopePriorityModal, {
             resource,
@@ -291,8 +303,15 @@ const Properties = (props: Props) => {
             onSaved: reload,
           })
         }
-        valueScopePriority={effectivePriority}
-        values={propertyValues.values}
+        onPicked={
+          isRemoteOwner && (!owner.available || owner.metadata?.denied)
+            ? undefined
+            : (value) => {
+                loadCustomProperties();
+                reload();
+                void rememberQuickSetValue(property.id, true, value);
+              }
+        }
         onValueChange={(sdv, sbv) => {
           const dv = deserializeStandardValue(sdv ?? null, property!.dbValueType!);
           const bv = deserializeStandardValue(sbv ?? null, property!.bizValueType!);
@@ -414,7 +433,9 @@ const Properties = (props: Props) => {
                           })
                         }
                       >
-                        <span aria-hidden className="opacity-60">+</span>
+                        <span aria-hidden className="opacity-60">
+                          +
+                        </span>
                         <span>{pCtx.property.name}</span>
                       </button>
                     );

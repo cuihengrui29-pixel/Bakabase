@@ -10,6 +10,7 @@ import {
   ApiOutlined,
   DeleteOutlined,
   EditOutlined,
+  TagsOutlined,
   ExportOutlined,
   FireOutlined,
   FolderOpenOutlined,
@@ -46,6 +47,7 @@ import { Modal, Tooltip, toast } from "@/components/bakaui";
 import { useBakabaseContext } from "@/components/ContextProvider/BakabaseContextProvider";
 import { useResourceApi } from "@/features/management/resourceContext";
 import BulkPropertyEditor from "@/components/Resource/components/BulkPropertyEditor";
+import OptionPickerModal from "@/components/OptionPicker/OptionPickerModal";
 import DeleteResourceConfirmContent from "@/components/Resource/components/DeleteResourceConfirmContent";
 import ReviewedResourceDeleteModal from "@/components/Resource/components/ReviewedResourceDeleteModal";
 import { useUiOptionsStore } from "@/stores/options";
@@ -477,6 +479,18 @@ const ContextMenuItems = ({
       </MenuItem>
       <MenuItem
         onClick={() => {
+          createPortal(OptionPickerModal, {
+            resourceIds: selectedResourceIds,
+            onChanged: () => onSelectedResourcesChanged?.(selectedResourceIds),
+          });
+        }}
+      >
+        <ContextMenuRow icon={<TagsOutlined />}>
+          {t<string>("resource.optionPicker.tagSelected")}
+        </ContextMenuRow>
+      </MenuItem>
+      <MenuItem
+        onClick={() => {
           createPortal(BulkPropertyEditor, {
             resourceIds: selectedResourceIds,
             initialResources: selectedResources,
@@ -570,6 +584,7 @@ const ContextMenuItems = ({
                 { ids: selectedResourceIds, deleteFiles },
                 { showErrorToast: true },
               );
+
               if (response.code !== 0) return false;
               onResourcesDeleted?.(selectedResourceIds);
             },

@@ -3,9 +3,14 @@ import type { TagValue } from "@/components/StandardValue/models";
 import type { ResourceSliceProps } from "./types";
 
 import React, { useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { PlusOutlined } from "@ant-design/icons";
 
 import { useCaptionExpansion } from "./useCaptionExpansion";
 
+import OptionPickerPopover from "@/components/OptionPicker/OptionPickerPopover";
+import { useResourceOwner } from "@/features/management/resourceContext";
+import { reloadResourceEntity } from "@/stores/resourceEntities";
 import { createScopePreferenceLookup, resolveScopedValue } from "@/core/models/Resource";
 import { Link } from "@/components/bakaui";
 import { PropertyPool, StandardValueType } from "@/sdk/constants";
@@ -31,7 +36,12 @@ const ResourceDisplayNameAndTags = React.memo(function ResourceDisplayNameAndTag
   const hideCaptionTags = useUiOptionsStore((s) => !!s.data?.resource?.hideCaptionTags);
   const { forProperty: priorityFor } = useValueScopePriority();
 
+  const { t } = useTranslation();
+  const owner = useResourceOwner();
+  // Another device's resource can only be tagged while that device accepts changes.
+  const canTag = !owner || owner.isLocal || (owner.available && !owner.metadata?.denied);
   const slice = useResourceEntityShallowSlice(resourceKey, fallbackResource, (r) => ({
+    id: r?.id,
     displayName: r?.displayName,
     customProperties: hideCaptionTags ? undefined : r?.properties?.[PropertyPool.Custom],
     scopePreferences: hideCaptionTags ? undefined : r?.scopePreferences,
@@ -99,28 +109,52 @@ const ResourceDisplayNameAndTags = React.memo(function ResourceDisplayNameAndTag
             {slice.displayName}
           </div>
         </div>
-        {firstTagsValue && firstTagsValue.length > 0 && (
-          <div className={tagsRowClass}>
-            <div
-              className="select-text resource-limited-content resource-caption-tags opacity-70"
-              {...fieldProps("tags")}
-            >
-              {firstTagsValue.map((v, index) => (
-                <React.Fragment key={`${v.group}:${v.name}`}>
-                  {index > 0 && " "}
-                  <Link
-                    className="resource-caption-tag text-xs cursor-pointer"
-                    color="foreground"
-                    size="sm"
-                    underline="none"
-                    onPress={() => onTagClick?.(firstTagsValuePropertyId!, v)}
+        {!hideCaptionTags && (
+          <div className={`${tagsRowClass} flex items-start justify-end gap-1`}>
+            {firstTagsValue && firstTagsValue.length > 0 && (
+              <div
+                className="select-text resource-limited-content resource-caption-tags min-w-0 opacity-70"
+                {...fieldProps("tags")}
+              >
+                {firstTagsValue.map((v, index) => (
+                  <React.Fragment key={`${v.group}:${v.name}`}>
+                    {index > 0 && " "}
+                    <Link
+                      className="resource-caption-tag text-xs cursor-pointer"
+                      color="foreground"
+                      size="sm"
+                      underline="none"
+                      onPress={() => onTagClick?.(firstTagsValuePropertyId!, v)}
+                    >
+                      #{v.group == undefined ? "" : `${v.group}:`}
+                      {v.name}
+                    </Link>
+                  </React.Fragment>
+                ))}
+              </div>
+            )}
+            {canTag && slice.id !== undefined && (
+              <OptionPickerPopover
+                resourceId={slice.id}
+                title={slice.displayName}
+                trigger={
+                  <button
+                    aria-label={t<string>("resource.optionPicker.editTags")}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-full border border-dashed border-default-400 px-1.5 text-xs leading-4"
+                    data-option-picker=""
+                    type="button"
+                    onClick={(e) => e.stopPropagation()}
                   >
-                    #{v.group == undefined ? "" : `${v.group}:`}
-                    {v.name}
-                  </Link>
-                </React.Fragment>
-              ))}
-            </div>
+                    <PlusOutlined aria-hidden />
+                    {t("resource.optionPicker.addTag")}
+                  </button>
+                }
+                onChanged={() => {
+                  // Another device announces its own changes.
+                  if (!owner || owner.isLocal) void reloadResourceEntity(slice.id!, { owner });
+                }}
+              />
+            )}
           </div>
         )}
       </div>

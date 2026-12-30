@@ -29,6 +29,7 @@ import DeviceFilter, { shouldShowDeviceFilter } from "./DeviceFilter";
 
 import { ReferenceValueSearchProvider } from "@/hooks/useReferenceValueResourceCounts";
 import BApi from "@/sdk/BApi";
+import OptionPickerModal from "@/components/OptionPicker/OptionPickerModal";
 import { PlaylistCollection } from "@/components/Playlist";
 import { Button, Modal, Popover, Tooltip, toast } from "@/components/bakaui";
 import { Button as ActionButton, Checkbox } from "@/components/bakaui-next/base";
@@ -533,6 +534,19 @@ const FilterPanel = (props: IProps) => {
                   : t("resource.search.selectAll")}
             </Checkbox>
           </Tooltip>
+          {selectedCount > 0 && selectedCount === selectedResourceIds?.length && (
+            <Button
+              className="h-6 min-w-0 px-2"
+              color="primary"
+              size="sm"
+              variant="flat"
+              onPress={() =>
+                createPortal(OptionPickerModal, { resourceIds: [...selectedResourceIds] })
+              }
+            >
+              {t("resource.optionPicker.tagSelected")}
+            </Button>
+          )}
           {selectedCount > 0 &&
             selectedCount === selectedResourceIds?.length &&
             includesMissingFiles(propsSearchForm?.group) && (

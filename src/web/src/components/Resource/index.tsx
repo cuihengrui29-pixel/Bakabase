@@ -157,7 +157,9 @@ const Resource = React.forwardRef<IResourceHandler, Props>((props, ref) => {
   // Boolean lock selectors: moving task percentage ticks only re-render `ResourceMoveOverlay`,
   // never the card shell or any sibling slices.
   const hasMovingTask = useBTasksStore((state) =>
-    isRemoteOwner || resourceId == null ? false : Boolean(selectResourceMovingTask(resourceId)(state)),
+    isRemoteOwner || resourceId == null
+      ? false
+      : Boolean(selectResourceMovingTask(resourceId)(state)),
   );
   const hasMoveReservation = useResourceMovePanelStore((state) =>
     isRemoteOwner || resourceId == null
@@ -304,7 +306,15 @@ const Resource = React.forwardRef<IResourceHandler, Props>((props, ref) => {
       onSelectedResourceGroupChanged: ctx.onSelectedResourceGroupChanged,
       onResourceGroupDeleted: ctx.onResourceGroupDeleted,
     };
-  }, [resourceKey, fallbackResource, selectionContextRef, owner, resourceId, sourceTabId, sourceTabName]);
+  }, [
+    resourceKey,
+    fallbackResource,
+    selectionContextRef,
+    owner,
+    resourceId,
+    sourceTabId,
+    sourceTabName,
+  ]);
 
   // Legacy direct context-menu props (when `selectionContextRef` is omitted by standalone callers/tests).
   const legacyContextMenuProps = useMemo(() => {
@@ -461,6 +471,8 @@ const Resource = React.forwardRef<IResourceHandler, Props>((props, ref) => {
       data-selected={selected || undefined}
       style={propStyle}
       onClickCapture={(e) => {
+        // The tag picker's own presses are neither a selection nor a click on the card.
+        if (!moveLocked && (e.target as HTMLElement).closest?.("[data-option-picker]")) return;
         if (moveLocked) {
           // The overlay's own controls (the stop button) must stay clickable.
           if ((e.target as HTMLElement).closest?.("[data-moving-overlay]")) {

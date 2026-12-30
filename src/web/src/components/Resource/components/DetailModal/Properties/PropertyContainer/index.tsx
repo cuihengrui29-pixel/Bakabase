@@ -1,6 +1,6 @@
 "use client";
 
-import type { PropertyPool, PropertyValueScope } from "@/sdk/constants";
+import type { PropertyValueScope } from "@/sdk/constants";
 import type { Property, PropertyValueScopePreference } from "@/core/models/Resource";
 import type { IProperty } from "@/components/Property/models";
 
@@ -9,9 +9,15 @@ import { useTranslation } from "react-i18next";
 import { MdTune } from "react-icons/md";
 import { AiOutlinePlusCircle } from "react-icons/ai";
 
+import { isPickableType } from "@/components/OptionPicker/model";
+import OptionPickerPopover from "@/components/OptionPicker/OptionPickerPopover";
 import { useResourceApi } from "@/features/management/resourceContext";
-import { PropertyType } from "@/sdk/constants";
-import { isResourceScopePreference, selectScopedValue } from "@/core/models/Resource";
+import { PropertyPool, PropertyType } from "@/sdk/constants";
+import {
+  isNonEmptyValue,
+  isResourceScopePreference,
+  selectScopedValue,
+} from "@/core/models/Resource";
 import PropertyValueRenderer from "@/components/Property/components/PropertyValueRenderer";
 import { buildLogger } from "@/components/utils";
 import { convertFromApiValue, serializeStandardValue } from "@/components/StandardValue/helpers";
@@ -38,6 +44,8 @@ export type PropertyContainerProps = {
   onConfigurePriority: () => void;
   /** Render inside a subtle card surface (used for custom properties in DetailModal). */
   card?: boolean;
+  /** Called after the option picker saved a value or changed the options. */
+  onPicked?: (dbValue?: string) => void;
   /** Subtle dashed border for empty property cards when expanded for editing. */
   dashed?: boolean;
 };
@@ -64,6 +72,7 @@ const PropertyContainer = (props: PropertyContainerProps) => {
     onConfigurePriority,
     card = false,
     dashed = false,
+    onPicked,
   } = props;
   const { t } = useTranslation();
 
@@ -85,6 +94,37 @@ const PropertyContainer = (props: PropertyContainerProps) => {
     });
     onValueScopePriorityChange(valueScopePriority);
   };
+
+  // Choices and tags are edited in the option picker, which can also create and manage them.
+  const pickable =
+    !!onPicked &&
+    !hidePropertyName &&
+    resourceId !== undefined &&
+    propertyPool === PropertyPool.Custom &&
+    isPickableType(property.type);
+  const hasValue = isNonEmptyValue(bizValue);
+  const pickerButton = pickable && (
+    <OptionPickerPopover
+      propertyId={property.id}
+      resourceId={resourceId}
+      title={property.name}
+      trigger={
+        <button
+          className="shrink-0 cursor-pointer rounded-full border border-dashed border-default-400 px-2.5 py-0.5 text-xs text-default-600 hover:border-primary hover:text-primary"
+          type="button"
+        >
+          {t<string>(
+            !hasValue
+              ? "resource.optionPicker.choose"
+              : property.type === PropertyType.SingleChoice
+                ? "resource.optionPicker.change"
+                : "resource.optionPicker.add",
+          )}
+        </button>
+      }
+      onChanged={onPicked}
+    />
+  );
 
   const titleNode = (
     <div className={`bk-property-label flex min-w-0 items-start gap-2 ${classNames?.name ?? ""}`}>
@@ -143,7 +183,9 @@ const PropertyContainer = (props: PropertyContainerProps) => {
   if (layout === "vertical") {
     const containerClass = card
       ? `bk-property-card group group/property flex min-w-0 flex-col gap-1.5 rounded-xl border ${
-          dashed ? "border-dashed border-default-300/70 bg-default-50/30" : "border-default-200/60 bg-default-50/50"
+          dashed
+            ? "border-dashed border-default-300/70 bg-default-50/30"
+            : "border-default-200/60 bg-default-50/50"
         } px-3 py-2.5 transition-colors hover:border-default-300/80 hover:bg-default-100/60 focus-within:border-primary/50 focus-within:bg-default-100/60`
       : `group group/property flex min-w-0 flex-col gap-1.5 rounded-lg transition-colors ${hidePropertyName ? "" : "-mx-2 px-2 py-2 hover:bg-default-50/60 focus-within:bg-default-50/60"}`;
 
@@ -153,26 +195,30 @@ const PropertyContainer = (props: PropertyContainerProps) => {
         <div
           className={`bk-property-value flex min-w-0 max-w-full items-center gap-2 text-sm leading-relaxed text-default-700 [overflow-wrap:anywhere] [&>*]:min-w-0 [&>*]:max-w-full ${classNames?.value ?? ""}`}
         >
-          <PropertyValueRenderer
-            bizValue={serializeStandardValue(
-              convertFromApiValue(bizValue, property.bizValueType),
-              property.bizValueType,
-            )}
-            dbValue={serializeStandardValue(
-              convertFromApiValue(dbValue, property.dbValueType),
-              property.dbValueType,
-            )}
-            property={property}
-            size={
-              hidePropertyName ||
-              property.type === PropertyType.Attachment ||
-              property.type === PropertyType.Rating
-                ? "md"
-                : "sm"
-            }
-            variant={"default"}
-            onValueChange={onValueChange}
-          />
+          {(!pickable || hasValue) && (
+            <PropertyValueRenderer
+              bizValue={serializeStandardValue(
+                convertFromApiValue(bizValue, property.bizValueType),
+                property.bizValueType,
+              )}
+              dbValue={serializeStandardValue(
+                convertFromApiValue(dbValue, property.dbValueType),
+                property.dbValueType,
+              )}
+              isReadonly={pickable}
+              property={property}
+              size={
+                hidePropertyName ||
+                property.type === PropertyType.Attachment ||
+                property.type === PropertyType.Rating
+                  ? "md"
+                  : "sm"
+              }
+              variant={"default"}
+              onValueChange={onValueChange}
+            />
+          )}
+          {pickerButton}
         </div>
       </div>
     );
